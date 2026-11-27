@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Cendrawasih Sky Courier — a mail plane over a volcanic archipelago</title>
+<style>
+  :root {
+    --amber: #ffb347;
+    --teal: #2fae8f;
+    --ink: #e8f4ff;
+    --panel: rgba(8, 12, 20, 0.72);
+    --line: rgba(255, 255, 255, 0.18);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #241b3a;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #game-canvas, #game-canvas canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    backdrop-filter: blur(2px); padding: 10px 14px; }
+  .readout { font-size: 11px; letter-spacing: 0.12em; color: #9fb4c8; text-transform: uppercase; }
+  .readout b { display: block; font-size: 26px; line-height: 1.05; color: #fff; letter-spacing: 0;
+    font-variant-numeric: tabular-nums; }
+  .readout small { color: #9fb4c8; font-size: 11px; letter-spacing: 0.08em; }
+  #hud-topleft { position: absolute; top: 14px; left: 14px; display: flex; gap: 10px; }
+  #hud-topleft .panel { min-width: 104px; text-align: center; }
+  #compass { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    width: 400px; height: 34px; overflow: hidden; border-radius: 10px; }
+  #compass-strip { position: absolute; top: 0; height: 100%; white-space: nowrap; }
+  #compass-strip .tick { position: absolute; top: 0; width: 2px; height: 10px; background: #9fb4c8;
+    font-size: 11px; color: #fff; padding-top: 12px; text-align: center; margin-left: -8px; width: 16px; background: none; }
+  #compass-strip .tick.major { color: var(--amber); font-weight: 700; }
+  #compass-needle { position: absolute; left: 50%; top: 0; width: 2px; height: 100%;
+    background: var(--amber); margin-left: -1px; }
+  #hud-topright { position: absolute; top: 14px; right: 14px; width: 210px; display: flex;
+    flex-direction: column; gap: 8px; }
+  .gauge-bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,0.14); overflow: hidden; }
+  .gauge-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2fae8f, #7ad9c0); }
+  .gauge-bar i.low { background: linear-gradient(90deg, #e5484d, #ff8a5c); }
+  #hud-thr { background: linear-gradient(90deg, #ffb347, #ff8a5c); }
+  .bar-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .bar-row span { font-size: 11px; letter-spacing: 0.1em; color: #9fb4c8; }
+  .bar-row b { font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; }
+  #objective { position: absolute; top: 58px; left: 50%; transform: translateX(-50%);
+    font-size: 14px; color: #fff; padding: 8px 16px; white-space: nowrap; }
+  #gauges-wrap { position: absolute; right: 14px; bottom: 14px; }
+  #gauges { display: block; border-radius: 10px; }
+  #hud-clock { position: absolute; left: 14px; bottom: 14px; font-size: 13px; }
+  #hud-clock b { font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
+  #target-arrow { position: absolute; left: 50%; top: 46%; font-size: 34px; color: var(--amber);
+    display: none; text-shadow: 0 0 12px rgba(255, 179, 71, 0.8); }
+  #toast { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%);
+    font-size: 15px; padding: 9px 18px; transition: opacity 0.4s; opacity: 0; white-space: nowrap; }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    z-index: 10; background: radial-gradient(ellipse at 50% 40%, rgba(36, 27, 58, 0.25), rgba(10, 6, 20, 0.72)); }
+  .card { background: rgba(10, 14, 24, 0.88); border: 1px solid var(--line); border-radius: 16px;
+    padding: 28px 34px; max-width: 640px; width: calc(100% - 40px); text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+  .card h1 { font-size: 40px; letter-spacing: 0.01em; color: #fff; }
+  .card h1 span { color: var(--amber); }
+  .card h2 { font-size: 30px; color: #fff; margin-bottom: 4px; }
+  .card p { color: #b9c9d8; font-size: 15px; line-height: 1.5; margin: 10px 0; }
+  .card .sub { color: var(--amber); font-size: 14px; }
+  .mission-list { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; text-align: left; }
+  .mission-card { pointer-events: auto; cursor: pointer; background: rgba(255,255,255,0.06);
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; color: var(--ink);
+    font-family: inherit; text-align: left; }
+  .mission-card:hover { border-color: var(--amber); }
+  .mission-card.selected { border-color: var(--amber); background: rgba(255, 179, 71, 0.14); }
+  .mission-card b { display: block; font-size: 16px; color: #fff; }
+  .mission-card span { font-size: 13px; color: #b9c9d8; }
+  .controls { font-size: 13px; color: #9fb4c8; line-height: 1.7; margin: 12px 0; }
+  .controls b { color: #fff; }
+  .btn { pointer-events: auto; cursor: pointer; font-family: inherit; font-size: 16px; font-weight: 700;
+    color: #241505; background: linear-gradient(180deg, #ffcf7a, #ff9a3d); border: none;
+    border-radius: 10px; padding: 12px 28px; margin: 6px 4px 0; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+  .best-list { margin: 10px auto 0; max-width: 340px; text-align: left; }
+  .best-row { display: flex; justify-content: space-between; font-size: 13px; color: #b9c9d8;
+    padding: 3px 0; border-bottom: 1px dashed rgba(255,255,255,0.12); }
+  .debrief-row { display: flex; justify-content: space-between; font-size: 15px; color: #b9c9d8;
+    padding: 7px 2px; border-bottom: 1px dashed rgba(255,255,255,0.12); }
+  .debrief-row b { color: #fff; }
+  #debrief-score { font-size: 54px; font-weight: 800; color: var(--amber); line-height: 1.1;
+    font-variant-numeric: tabular-nums; }
+  #paused { background: rgba(10, 6, 20, 0.55); }
+</style>
+</head>
+<body>
+<div id="game-canvas"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div id="hud-topleft">
+    <div class="panel readout">Alt <b><span id="hud-alt">0000</span> <small>ft</small></b></div>
+    <div class="panel readout">Speed <b><span id="hud-spd">000</span> <small>kt</small></b></div>
+    <div class="panel readout">Heading <b><span id="hud-hdg">000</span><small>°</small></b></div>
+    <div class="panel readout">V/S <b><span id="hud-vsi">+0</span> <small>fpm</small></b></div>
+  </div>
+  <div id="compass" class="panel"><div id="compass-strip"></div><div id="compass-needle"></div></div>
+  <div id="hud-topright">
+    <div class="panel">
+      <div class="bar-row"><span>Throttle</span><b id="hud-thr-num">0%</b></div>
+      <div class="gauge-bar"><i id="hud-thr" style="width:0%"></i></div>
+    </div>
+    <div class="panel">
+      <div class="bar-row"><span>Fuel</span><b id="hud-fuel-num">100%</b></div>
+      <div class="gauge-bar"><i id="hud-fuel" style="width:100%"></i></div>
+    </div>
+    <div class="panel">
+      <div class="bar-row"><span>Wind</span><b id="hud-wind">0 kt</b></div>
+    </div>
+  </div>
+  <div id="objective" class="panel"></div>
+  <div id="gauges-wrap" class="panel"><canvas id="gauges" width="244" height="164"></canvas></div>
+  <div id="hud-clock" class="panel">Time <b>00:00</b></div>
+  <div id="target-arrow">➤</div>
+  <div id="toast" class="panel"></div>
+</div>
+
+<!-- ============ Menu ============ -->
+<div id="menu" class="overlay" style="display:flex">
+  <div class="card">
+    <h1>Cendrawasih <span>Sky Courier</span></h1>
+    <p>A mail plane over a volcanic archipelago at sunset. Fly the rings,
+       deliver the mail, and bring her home in one piece.</p>
+    <div id="mission-list" class="mission-list"></div>
+    <button id="btn-fly" class="btn">▶ &nbsp;Fly this mission</button>
+    <button id="btn-mute" class="btn ghost">🔊 Sound on</button>
+    <div class="controls">
+      <b>W / S</b> pitch &nbsp;·&nbsp; <b>A / D</b> bank &amp; turn &nbsp;·&nbsp;
+      <b>Shift</b> throttle up &nbsp;·&nbsp; <b>Ctrl</b> throttle down<br>
+      <b>Space</b> brake &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; <b>M</b> mute<br>
+      Mouse: pick a mission, press the buttons. Best scores are saved on this computer.
+    </div>
+    <div id="best-list" class="best-list"></div>
+  </div>
+</div>
+
+<!-- ============ Debrief ============ -->
+<div id="debrief" class="overlay">
+  <div class="card">
+    <h2 id="debrief-title">Mission complete</h2>
+    <p id="debrief-sub" class="sub"></p>
+    <div id="debrief-rows" style="text-align:left; margin: 8px 0 14px;"></div>
+    <div class="readout">Score</div>
+    <div id="debrief-score">0</div>
+    <div id="debrief-best" style="color:#9fb4c8; font-size:13px; margin-bottom: 8px;"></div>
+    <button id="btn-fly-again" class="btn">↻ &nbsp;Fly again</button>
+    <button id="btn-menu" class="btn ghost">Menu</button>
+  </div>
+</div>
+
+<!-- ============ Paused ============ -->
+<div id="paused" class="overlay">
+  <div class="card">
+    <h2>Paused</h2>
+    <p>The mail can wait a minute. The volcano cannot.</p>
+    <button id="btn-resume" class="btn">▶ &nbsp;Resume</button>
+    <button id="btn-quit" class="btn ghost">Quit to menu</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
